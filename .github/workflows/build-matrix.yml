@@ -1,0 +1,153 @@
+name: Inferent Build Matrix & Determinism Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: inferent-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SOURCE_DATE_EPOCH: "1700000000"
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: "always"
+  TZ: "UTC"
+  LC_ALL: "C"
+
+jobs:
+  test-and-lint:
+    name: Workspace Tests, Clippy & Chromebook Script Lints
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+          components: clippy, rustfmt
+
+      - name: Verify pure-Rust Cargo.lock (zero openssl-sys / aws-lc-sys)
+        run: '! grep -E ''name = "(openssl-sys|aws-lc-sys|native-tls|libz-sys)"'' Cargo.lock'
+
+      - name: Run workspace unit & integration tests
+        run: cargo test --locked --workspace
+
+      - name: Run Clippy lints
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Validate DevOps & Chromebook scripts and Cross.toml
+        run: |
+          bash -n scripts/cross_build.sh
+          bash -n scripts/verify_artifacts.sh
+          bash -n scripts/verify_determinism.sh
+          bash -n scripts/chromebook_build.sh
+          bash -n scripts/chromebook_install.sh
+          bash -n scripts/package_chromebook.sh
+          python3 -c 'import tomllib; tomllib.load(open("Cross.toml", "rb"))'
+
+  cross-matrix:
+    name: Cross Build (${{ matrix.target }})
+    needs: test-and-lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            platform: linux-x64
+            verify_linux: true
+            bin_only: false
+          - target: aarch64-unknown-linux-gnu
+            platform: chromebook-arm64-gnu
+            verify_linux: true
+            bin_only: false
+          - target: x86_64-unknown-linux-musl
+            platform: chromebook-x64-musl
+            verify_linux: true
+            bin_only: true
+          - target: aarch64-unknown-linux-musl
+            platform: chromebook-arm64-musl
+            verify_linux: true
+            bin_only: true
+          - target: x86_64-pc-windows-msvc
+            platform: windows-x64
+            verify_linux: false
+            bin_only: false
+          - target: x86_64-apple-darwin
+            platform: macos-x64
+            verify_linux: false
+            bin_only: false
+          - target: aarch64-apple-darwin
+            platform: macos-arm64
+            verify_linux: false
+            bin_only: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+
+      - name: Install cross toolchain
+        run: cargo install cross --git https://github.com/cross-rs/cross --locked
+
+      - name: Cross-compile release artifacts
+        run: |
+          ./scripts/cross_build.sh \
+            --targets "${{ matrix.target }}" \
+            --manifest-out "artifacts/${{ matrix.platform }}/SHA256SUMS"
+
+      - name: Run Linux binary sanity verification (symbols & readelf NEEDED audit)
+        if: matrix.verify_linux
+        run: |
+          EXTRA_ARGS=""
+          if [ "${{ matrix.bin_only }}" = "true" ]; then EXTRA_ARGS="--bin-only"; fi
+          ./scripts/verify_artifacts.sh \
+            ${EXTRA_ARGS} \
+            "target/${{ matrix.target }}/release" \
+            --manifest-out "artifacts/${{ matrix.platform }}/SHA256SUMS.verified"
+
+      - name: Stage release artifacts
+        run: |
+          mkdir -p "artifacts/${{ matrix.platform }}"
+          find "target/${{ matrix.target }}/release" -maxdepth 1 -type f \
+            \( -name 'inferent' -o -name 'inferent.*' -o -name 'libinferent.*' \) \
+            ! -name '*.d' ! -name '*.rlib' ! -name '*.rmeta' \
+            -exec cp {} "artifacts/${{ matrix.platform }}/" \;
+
+      - name: Upload target artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: inferent-${{ matrix.platform }}
+          path: artifacts/${{ matrix.platform }}
+          if-no-files-found: error
+
+  deterministic-docker-verify:
+    name: Bit-Level Determinism Gate (Docker)
+    needs: test-and-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify bit-identical Docker builds and artifact sanity
+        run: |
+          ./scripts/verify_determinism.sh \
+            --mode docker \
+            --verify-artifacts \
+            --keep-artifacts artifacts/deterministic-linux
+
+      - name: Upload deterministic Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: inferent-deterministic-linux-x64
+          path: artifacts/deterministic-linux
+          if-no-files-found: error

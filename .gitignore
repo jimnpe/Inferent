@@ -1,0 +1,12 @@
+/target
+**/*.rs.bk
+*.infb
+*.gguf
+*.bin
+.DS_Store
+artifacts/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+

@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#C6CCD4" />
+  <meta name="description" content="Zero-copy 1.58-bit Spiking Neural Network LLM Studio for Googlebook OS with one-click GGUF model downloads, balanced-ternary SNN conversion, and live LIF spike telemetry." />
+  <title>Inferent SNN Studio</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Model Hub & Certifiable Install Manager Modal (placed first in DOM so open dialog controls take priority) -->
+  <div class="modal-backdrop hidden" id="hub-modal" role="dialog" aria-modal="true" aria-labelledby="hub-title">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <div>
+          <h2 id="hub-title">Model Hub &amp; Install Manager</h2>
+          <p class="tiny muted mono" id="hub-disk-info">Inspecting local model storage...</p>
+        </div>
+        <button id="btn-close-hub" class="btn btn-icon btn-ghost" type="button" aria-label="Close Model Hub" title="Close Model Hub">
+          <span class="mi mi-close" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <!-- Storage Quota & Integrity Control Strip -->
+      <div class="storage-strip" id="hub-storage-strip">
+        <div class="storage-strip-top">
+          <div class="storage-legend">
+            <span class="legend-item">
+              <span class="legend-swatch swatch-infb" aria-hidden="true"></span>
+              <span>SNN .infb: <strong id="storage-infb-val">--</strong></span>
+            </span>
+            <span class="legend-item">
+              <span class="legend-swatch swatch-gguf" aria-hidden="true"></span>
+              <span>GGUF source: <strong id="storage-gguf-val">--</strong></span>
+            </span>
+            <span class="legend-item">
+              <span class="legend-swatch swatch-free" aria-hidden="true"></span>
+              <span>Free disk: <strong id="storage-free-val">--</strong></span>
+            </span>
+          </div>
+          <div class="toolbar-row">
+            <button id="btn-verify-all" class="btn btn-secondary btn-sm" type="button" title="Verify all installed models against SHA-256">
+              <span class="mi mi-sm mi-verified_user" aria-hidden="true"></span>
+              <span>Verify All</span>
+            </button>
+            <button id="btn-clear-jobs" class="btn btn-ghost btn-sm" type="button" title="Clear finished transfers">
+              <span class="mi mi-sm mi-delete_sweep" aria-hidden="true"></span>
+              <span>Clear Finished</span>
+            </button>
+          </div>
+        </div>
+        <div class="storage-bar-track" aria-hidden="true">
+          <div class="storage-seg-infb" id="storage-seg-infb" style="flex:0 0 0%"></div>
+          <div class="storage-seg-gguf" id="storage-seg-gguf" style="flex:0 0 0%"></div>
+        </div>
+      </div>
+
+      <div class="modal-tabs" role="tablist" aria-label="Model Hub sections">
+        <button class="tab-btn active" data-hub-tab="all" type="button" role="tab" aria-selected="true">All</button>
+        <button class="tab-btn" data-hub-tab="transfers" type="button" role="tab" aria-selected="false">
+          Transfers <span class="tab-count" id="hub-transfers-count">0</span>
+        </button>
+        <button class="tab-btn" data-hub-tab="catalog" type="button" role="tab" aria-selected="false">Curated Catalog</button>
+        <button class="tab-btn" data-hub-tab="local" type="button" role="tab" aria-selected="false">
+          Installed Models <span class="tab-count" id="hub-local-count">0</span>
+        </button>
+        <button class="tab-btn" data-hub-tab="custom" type="button" role="tab" aria-selected="false">Hugging Face &amp; Import</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Section 0: Active & Recent Certifiable Transfers -->
+        <section id="hub-pane-transfers" class="hub-pane" data-testid="transfers-pane">
+          <div class="hub-section-head">
+            <h3>Active Transfers &amp; Install Queue</h3>
+            <span class="tiny muted">Sequential FIFO queue with HTTP 206 resume, streaming SHA-256 verification, and 64B .infb installation.</span>
+          </div>
+          <div id="transfers-list" class="transfers-list">
+            <div class="transfer-empty">No transfers recorded in this session yet. Start a download from the Curated Catalog or Hugging Face resolver below.</div>
+          </div>
+        </section>
+
+        <!-- Section 1: Curated Googlebook OS GGUF Catalog -->
+        <section id="hub-pane-catalog" class="hub-pane">
+          <div class="toolbar-row">
+            <div>
+              <h3>Curated Catalog</h3>
+              <p class="tiny muted">Ungated Apache-2.0 and MIT GGUF models sized for Googlebook OS (Android ARM64 &amp; x86_64).</p>
+            </div>
+            <button id="btn-hub-micro" data-testid="generate-micro-button" class="btn btn-secondary btn-sm" type="button">
+              <span class="mi mi-sm mi-bolt" aria-hidden="true"></span>
+              <span>Generate Micro-LLM</span>
+            </button>
+          </div>
+          <div id="catalog-grid" class="table-wrap"></div>
+        </section>
+
+        <!-- Section 2: Installed Models & 1.58-Bit SNN Converter -->
+        <section id="hub-pane-local" class="hub-pane">
+          <div class="hub-section-head">
+            <h3>Installed Models &amp; 1.58-Bit SNN Converter</h3>
+            <span class="tiny muted">Audit disk SHA-256 digests, inspect 64-byte alignment, convert GGUF to .infb, or load directly into chat.</span>
+          </div>
+          <div class="convert-options-bar">
+            <label>Planes
+              <input id="conv-planes" type="number" step="1" min="1" max="6" placeholder="Auto (5)" aria-label="Balanced-ternary residual planes (1-6, blank for Auto)" />
+            </label>
+            <label>LIF beta <input id="conv-beta" type="number" step="0.05" min="0.05" max="1" value="0.85" /></label>
+            <label>LIF V_th <input id="conv-vth" type="number" step="0.05" min="0.01" max="5" value="0.2" /></label>
+            <label class="checkbox-inline"><input id="conv-q-emb" type="checkbox" /> Quantize Embeddings</label>
+            <label class="checkbox-inline"><input id="conv-del-src" type="checkbox" /> Delete Source GGUF</label>
+          </div>
+          <div id="local-models-list" class="local-list"></div>
+        </section>
+
+        <!-- Section 3: Custom Hugging Face Resolver, Direct URL & Local Import -->
+        <section id="hub-pane-custom" class="hub-pane">
+          <div class="import-sections">
+            <div class="import-block">
+              <h3>Resolve Hugging Face Repository</h3>
+              <div class="inline-form">
+                <input id="hf-repo-input" data-testid="hf-repo-input" type="text" placeholder="owner/repo (e.g., bartowski/SmolLM2-135M-Instruct-GGUF)" aria-label="Hugging Face repository" />
+                <button id="btn-hf-resolve" data-testid="hf-resolve-button" class="btn btn-primary" type="button">
+                  <span class="mi mi-sm mi-search" aria-hidden="true"></span>
+                  <span>Resolve Repo</span>
+                </button>
+              </div>
+              <div id="hf-results" class="hf-results"></div>
+            </div>
+
+            <div class="import-block">
+              <h3>Direct HTTPS GGUF Download</h3>
+              <div class="inline-form">
+                <input id="direct-url-input" type="url" placeholder="https://huggingface.co/.../model.gguf" aria-label="Direct HTTPS GGUF URL" />
+                <button id="btn-direct-download" class="btn btn-secondary" type="button">
+                  <span class="mi mi-sm mi-download" aria-hidden="true"></span>
+                  <span>Download &amp; Convert</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="import-block">
+              <h3>Import Local .gguf File</h3>
+              <div class="inline-form">
+                <input id="import-file-input" type="file" accept=".gguf" aria-label="Choose local GGUF file" />
+                <button id="btn-import-upload" class="btn btn-secondary" type="button">
+                  <span class="mi mi-sm mi-upload_file" aria-hidden="true"></span>
+                  <span>Upload GGUF</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell inspector-collapsed" id="app-shell" data-view="chat">
+    <!-- Pane 1: Source List Sidebar (NSOutlineView) -->
+    <aside class="sidebar" id="sidebar" aria-label="Conversations">
+      <div class="sidebar-header">
+        <div class="brand">
+          <img src="/icon.svg" alt="" class="brand-icon" width="20" height="20" />
+          <span class="brand-title">Inferent Studio</span>
+        </div>
+        <button id="btn-new-chat" data-testid="new-chat-button" class="btn btn-icon btn-secondary" type="button" aria-label="New Chat" title="New Chat (Ctrl+Shift+O)">
+          <span class="mi mi-add" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div class="sidebar-search">
+        <input
+          id="conv-search"
+          data-testid="conversation-search"
+          type="search"
+          placeholder="Filter sessions... (Ctrl+K)"
+          aria-label="Search conversations"
+        />
+      </div>
+
+      <div class="source-group-label" aria-hidden="true">SESSIONS</div>
+      <nav class="conv-list" id="conv-list" aria-label="Chat history"></nav>
+
+      <div class="sidebar-footer">
+        <div class="source-group-label source-group-inline" aria-hidden="true">MODELS &amp; HARDWARE</div>
+        <button id="btn-open-hub-side" class="btn btn-secondary btn-full btn-gradient-bar" type="button">
+          <span class="mi mi-sm mi-widgets" aria-hidden="true"></span>
+          <span>Model Hub</span>
+        </button>
+        <div class="hw-badge" id="hw-badge" title="Detected host hardware">
+          <div class="hw-kv"><span>Host</span><strong>Detecting...</strong></div>
+          <div class="hw-kv"><span>SIMD</span><strong>--</strong></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Pane 2: Conversation Stream & Brushed-Metal Toolbar -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-toggle-sidebar" class="btn btn-icon btn-ghost" type="button" aria-label="Toggle sidebar" title="Toggle Source List">
+            <span class="mi mi-menu" aria-hidden="true"></span>
+          </button>
+
+          <div class="segmented-ctrl" id="view-segmented" role="group" aria-label="Workspace view mode">
+            <button class="seg-btn active" data-view-mode="chat" type="button" aria-pressed="true" title="Chat focus">Chat</button>
+            <button class="seg-btn" data-view-mode="split" type="button" aria-pressed="false" title="Split Chat + Parchment Workbench + Oscilloscope">Split</button>
+            <button class="seg-btn" data-view-mode="artifact" type="button" aria-pressed="false" title="Artifact Workbench focus">Artifact</button>
+          </div>
+
+          <label class="sr-only" for="model-switcher">Active Model</label>
+          <select id="model-switcher" data-testid="model-switcher" class="model-select" aria-label="Active Model">
+            <option value="">No SNN model loaded</option>
+          </select>
+          <span id="model-fidelity-badge" class="badge hidden" title="Active SNN quantization planes">5-Plane HD</span>
+          <button id="btn-open-hub" data-testid="model-hub-tab" class="btn btn-secondary btn-sm" type="button" aria-label="Model Hub" title="Open Model Hub & Install Manager">
+            <span class="mi mi-sm mi-widgets" aria-hidden="true"></span>
+            <span>Hub</span>
+          </button>
+        </div>
+
+        <div class="topbar-right">
+          <details class="topbar-menu" id="topbar-tools-menu">
+            <summary class="btn btn-icon btn-ghost" aria-label="Workspace Tools" title="Export &amp; Shortcuts">
+              <span class="mi mi-more_horiz" aria-hidden="true"></span>
+            </summary>
+            <div class="topbar-menu-popover" role="menu" aria-label="Workspace Tools">
+              <button id="btn-export-md" class="topbar-menu-item" type="button" role="menuitem">
+                <span class="mi mi-sm mi-description" aria-hidden="true"></span>
+                <span>Export Markdown</span>
+              </button>
+              <button id="btn-export-json" class="topbar-menu-item" type="button" role="menuitem">
+                <span class="mi mi-sm mi-data_object" aria-hidden="true"></span>
+                <span>Export JSON</span>
+              </button>
+              <button id="btn-shortcuts" class="topbar-menu-item" type="button" role="menuitem">
+                <span class="mi mi-sm mi-keyboard" aria-hidden="true"></span>
+                <span>Shortcuts (Ctrl+/)</span>
+              </button>
+            </div>
+          </details>
+          <button id="btn-theme" data-testid="theme-toggle" class="btn btn-icon btn-ghost" type="button" aria-label="Toggle theme" title="Switch Brushed Metal / Dark Graphite theme">
+            <span id="theme-icon" class="mi mi-dark_mode" aria-hidden="true"></span>
+          </button>
+
+          <!-- Notification Center Anchor & Popover -->
+          <div class="notif-anchor">
+            <button
+              id="btn-notifications"
+              data-testid="notifications-toggle"
+              class="btn btn-ghost btn-sm notif-trigger"
+              type="button"
+              aria-label="Notifications"
+              aria-expanded="false"
+              aria-controls="notifications-panel"
+              title="Notification Center"
+            >
+              <span class="mi mi-notifications" aria-hidden="true"></span>
+              <span class="notif-count hidden" id="notif-count" data-testid="notifications-badge">0</span>
+            </button>
+
+            <section
+              id="notifications-panel"
+              data-testid="notifications-panel"
+              class="notif-panel hidden"
+              role="region"
+              aria-label="Notification Center"
+            >
+              <div class="notif-panel-head">
+                <h2>Notifications</h2>
+                <div class="notif-panel-actions">
+                  <button id="btn-notif-read-all" class="btn btn-icon-sm btn-ghost" type="button" aria-label="Mark all read" title="Mark all read">
+                    <span class="mi mi-sm mi-done_all" aria-hidden="true"></span>
+                  </button>
+                  <button id="btn-notif-clear" class="btn btn-icon-sm btn-ghost" type="button" aria-label="Clear notifications" title="Clear all notifications">
+                    <span class="mi mi-sm mi-delete_sweep" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="notif-filter-bar" role="tablist" aria-label="Filter notifications">
+                <button class="notif-filter-btn active" data-notif-filter="all" type="button" role="tab" aria-selected="true">All</button>
+                <button class="notif-filter-btn" data-notif-filter="unread" type="button" role="tab" aria-selected="false">Unread</button>
+                <button class="notif-filter-btn" data-notif-filter="error" type="button" role="tab" aria-selected="false">Errors</button>
+              </div>
+              <div id="notif-list" class="notif-list"></div>
+            </section>
+          </div>
+
+          <button id="btn-open-params" data-testid="params-toggle" class="btn btn-icon btn-ghost" type="button" aria-label="Parameters" title="LIF & Sampling Inspector (Ctrl+Alt+I)">
+            <span class="mi mi-tune" aria-hidden="true"></span>
+          </button>
+          <button id="btn-toggle-inspector" data-testid="telemetry-toggle" class="btn btn-icon btn-secondary" type="button" aria-label="SNN Telemetry" title="Live SNN Oscilloscope Telemetry">
+            <span class="mi mi-insights" aria-hidden="true"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Docked Certifiable Aqua Progress Cylinder & Install Strip -->
+      <div class="job-banner hidden" id="job-banner" data-testid="transfer-banner" role="status" aria-live="polite">
+        <div class="job-banner-row">
+          <div class="job-banner-info">
+            <span id="job-banner-stage" class="badge badge-cool">Downloading</span>
+            <span id="job-banner-queue" class="badge badge-accent hidden">+0 queued</span>
+            <span id="job-banner-text" class="job-banner-text">Preparing transfer...</span>
+            <span id="job-banner-cert" class="badge hidden">Pending SHA-256</span>
+            <span id="job-banner-http" class="badge hidden">HTTP 200</span>
+          </div>
+          <div class="job-banner-actions">
+            <button id="btn-job-details" class="btn btn-icon-sm btn-ghost" type="button" aria-label="Transfer Details" title="Open Transfer Queue">
+              <span class="mi mi-sm mi-open_in_new" aria-hidden="true"></span>
+            </button>
+            <button id="btn-retry-job" class="btn btn-icon-sm btn-secondary hidden" type="button" aria-label="Retry transfer" title="Retry transfer">
+              <span class="mi mi-sm mi-refresh" aria-hidden="true"></span>
+            </button>
+            <button id="btn-cancel-job" class="btn btn-icon-sm btn-stop-freestanding" type="button" aria-label="Cancel transfer" title="Cancel transfer">
+              <span class="mi mi-sm mi-stop" aria-hidden="true"></span>
+            </button>
+            <button id="btn-dismiss-job" class="btn btn-icon-sm btn-ghost hidden" type="button" aria-label="Dismiss transfer banner" title="Dismiss">
+              <span class="mi mi-sm mi-close" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+        <div class="job-banner-bar-row">
+          <div class="meter-track aqua-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="job-banner-progressbar">
+            <div class="meter-fill aqua-bar-fill" id="job-banner-bar" style="--p:0"></div>
+          </div>
+          <span id="job-banner-pct" class="mono tiny">0%</span>
+        </div>
+        <div class="job-banner-row">
+          <div class="pipeline-inline" id="job-banner-pipeline"></div>
+          <div class="job-banner-metrics" id="job-banner-metrics"></div>
+        </div>
+      </div>
+
+      <!-- Recessed Conversation Well (3px Inner Shadow) -->
+      <main class="chat-stage" id="chat-stage">
+        <div class="low-snr-banner hidden" id="low-snr-banner" data-testid="low-snr-banner" role="alert">
+          <div class="low-snr-banner-body">
+            <span class="mi mi-warning low-snr-icon" aria-hidden="true"></span>
+            <div class="low-snr-banner-text">
+              <strong id="low-snr-banner-title">Legacy 1-Plane SNN Checkpoint Detected</strong>
+              <p id="low-snr-banner-detail" class="tiny">This model was quantized with a single ternary plane (&lt; 12 dB SNR) and may produce degraded output. Upgrade to 5-plane Balanced-Ternary HD (~28 dB SNR) for coherent responses.</p>
+            </div>
+          </div>
+          <div class="low-snr-banner-actions">
+            <button id="btn-upgrade-active-snn" data-testid="upgrade-active-snn-button" class="btn btn-primary btn-sm" type="button">
+              <span class="mi mi-sm mi-transform" aria-hidden="true"></span>
+              <span>Upgrade to 5-Plane HD SNN</span>
+            </button>
+          </div>
+        </div>
+
+        <section class="onboarding" id="onboarding-panel">
+          <div class="onboarding-card">
+            <h1>Run 1.58-Bit Spiking LLMs on Googlebook OS</h1>
+            <p class="onboarding-lead">
+              Zero-copy memory-mapped ternary weights with event-driven LIF neurons. Download an ungated GGUF
+              checkpoint with SHA-256 verification, quantize into 64-byte aligned <code>.infb</code> storage,
+              and inspect live spike raster and sparsity skip telemetry as tokens decode.
+            </p>
+            <div class="onboarding-actions">
+              <button id="btn-starter-smollm" class="btn btn-primary" type="button">
+                <span class="mi mi-sm mi-download" aria-hidden="true"></span>
+                <span>1-Click Download &amp; Convert SmolLM2-135M</span>
+              </button>
+              <button id="btn-starter-micro" data-testid="onboarding-micro-button" class="btn btn-secondary" type="button">
+                <span class="mi mi-sm mi-bolt" aria-hidden="true"></span>
+                <span>Instant Offline Micro-LLM</span>
+              </button>
+              <button id="btn-starter-hub" class="btn btn-ghost" type="button">
+                <span class="mi mi-sm mi-widgets" aria-hidden="true"></span>
+                <span>Browse Model Hub</span>
+              </button>
+            </div>
+            <dl class="spec-strip" id="onboarding-hw">
+              <div class="spec-cell">
+                <dt>Runtime</dt>
+                <dd id="spec-runtime">Detecting host...</dd>
+              </div>
+              <div class="spec-cell">
+                <dt>Compute &amp; Memory</dt>
+                <dd id="spec-compute">--</dd>
+              </div>
+              <div class="spec-cell">
+                <dt>Storage &amp; Integrity</dt>
+                <dd id="spec-storage">Zero-copy mmap / SHA-256</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <div class="messages" id="messages" role="log" aria-live="polite"></div>
+      </main>
+
+      <!-- Recessed Composer Well with NSTokenField Context Pills -->
+      <footer class="composer-wrap">
+        <div class="composer-tokens" id="composer-tokens" aria-label="Active session context tokens">
+          <button type="button" class="token-pill" id="token-model-pill" title="Click to open Model Hub">Model: None</button>
+          <button type="button" class="token-pill token-pill-mode" id="token-mode-pill" title="Click to switch Hybrid / Strict SNN mode">Mode: Hybrid</button>
+        </div>
+        <form class="composer" id="composer-form">
+          <textarea
+            id="composer-input"
+            data-testid="chat-input"
+            rows="1"
+            placeholder="Message Inferent SNN... (Enter to send, Shift+Enter for newline)"
+            aria-label="Message input"
+          ></textarea>
+          <div class="composer-actions">
+            <button id="btn-stop" data-testid="stop-button" class="btn btn-danger btn-sm hidden" type="button" aria-label="Stop" title="Stop generation (Esc)">
+              <span class="mi mi-sm mi-stop" aria-hidden="true"></span>
+              <span>Stop</span>
+            </button>
+            <button id="btn-send" data-testid="send-button" class="btn btn-primary btn-sm" type="submit" aria-label="Send" title="Send message (Enter)">
+              <span class="mi mi-sm mi-arrow_upward" aria-hidden="true"></span>
+              <span>Send</span>
+            </button>
+          </div>
+        </form>
+        <div class="composer-foot muted">
+          <span id="status-line">Ready</span>
+          <span class="mono" id="active-simd-pill">SIMD: --</span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Pane 3: Nested Horizontal SplitView — Parchment Artifact Workbench (Top) + CRT Oscilloscope / HUD NSPanel (Bottom) -->
+    <div class="workbench-col" id="workbench-col">
+      <section class="artifact-workbench hidden" id="artifact-workbench" data-testid="artifact-workbench" aria-label="Artifact Workbench">
+        <div class="workbench-head">
+          <div class="workbench-title-group">
+            <span class="mi mi-sm mi-article" aria-hidden="true"></span>
+            <h2 id="workbench-doc-title">Artifact Workbench</h2>
+          </div>
+          <div class="workbench-actions">
+            <div class="workbench-pills" id="workbench-pills" role="tablist" aria-label="Session artifacts"></div>
+            <button id="btn-workbench-copy" class="btn btn-secondary btn-sm" type="button" title="Copy current artifact">
+              <span class="mi mi-sm mi-content_copy" aria-hidden="true"></span>
+              <span>Copy</span>
+            </button>
+          </div>
+        </div>
+        <div class="workbench-canvas" id="workbench-canvas">
+          <div class="workbench-empty">
+            <p><strong>Fine-Stock Parchment Workbench</strong></p>
+            <p class="tiny muted">Generated code blocks, Markdown specifications, and interactive <code>inferent:widget</code> SNN widgets appear here automatically. Click <em>Open in Workbench</em> on any assistant block to pin it.</p>
+          </div>
+        </div>
+        <div class="workbench-foot">
+          <span class="tiny mono" id="workbench-meta">Stationery Ready</span>
+          <div class="relevance-meter" title="Active SNN Sparsity / Signal Integrity">
+            <span class="tiny muted">Signal</span>
+            <span class="level-bars" id="workbench-level-bars" aria-hidden="true">
+              <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <div class="h-splitter hidden" id="workbench-h-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize Artifact Workbench and SNN Oscilloscope" tabindex="0"></div>
+
+      <!-- Right / Bottom Pane: Recessed Dark Glass CRT Oscilloscope Well + Detachable Floating Dark HUD NSPanel -->
+      <aside class="inspector hidden" id="inspector" data-testid="inspector-drawer" aria-label="SNN Telemetry and Parameters">
+        <div class="hud-titlebar" id="hud-titlebar">
+          <button id="btn-hud-close" class="hud-close-dot" type="button" aria-label="Close Floating Inspector" title="Dock or Close Inspector"></button>
+          <span class="hud-title-text">LIF &amp; Oscilloscope Utility Panel</span>
+          <button id="btn-detach-hud" class="btn btn-icon-sm btn-ghost hud-detach-btn" type="button" aria-label="Detach floating HUD panel" title="Detach / Dock Floating Dark Glass HUD (Ctrl+Alt+I)">
+            <span class="mi mi-sm mi-picture_in_picture_alt" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <div class="inspector-tabs" role="tablist">
+          <button class="tab-btn active" data-tab="telemetry" type="button" role="tab" aria-selected="true">
+            <span class="mi mi-sm mi-insights" aria-hidden="true"></span>
+            <span>Live SNN</span>
+          </button>
+          <button class="tab-btn" data-tab="params" type="button" role="tab" aria-selected="false">
+            <span class="mi mi-sm mi-tune" aria-hidden="true"></span>
+            <span>Parameters</span>
+          </button>
+        </div>
+
+        <!-- Recessed Dark Glass Cathode-Ray Oscilloscope Telemetry Pane -->
+        <div class="inspector-pane oscilloscope-pane" id="pane-telemetry">
+          <div class="section-block crt-housing">
+            <div class="block-head">
+              <h3>Spike Raster (+1 / -1)</h3>
+              <span class="badge" id="raster-state-badge">Idle</span>
+            </div>
+            <div class="crt-well">
+              <canvas id="spike-canvas" data-testid="spike-canvas" width="320" height="160" role="img" aria-label="Live SNN excitatory and inhibitory spike raster"></canvas>
+            </div>
+            <div class="crt-dial-strip mono">
+              <span>Sweep: 50 ms/div</span>
+              <span id="crt-trigger-readout">V_th: 0.15</span>
+              <span>Phosphor P31</span>
+            </div>
+            <p class="tiny muted" id="raster-caption">Idle — send a message to observe live LIF spikes.</p>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-tile">
+              <span class="metric-label">Decode</span>
+              <strong class="mono" id="m-tok-s">0.0 tok/s</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">TTFT</span>
+              <strong class="mono" id="m-ttft">-- ms</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">Spike Rate</span>
+              <strong class="mono" id="m-spike-rate">0.0%</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">Sparsity Skip</span>
+              <strong class="mono" id="m-sparsity">0.0%</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">Skipped Ops</span>
+              <strong class="mono" id="m-skipped">0</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">Ternary +/-</span>
+              <strong class="mono" id="m-addsubs">0</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">mmap Weights</span>
+              <strong class="mono" id="m-mmap">--</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">KV Cache</span>
+              <strong class="mono" id="m-kv">--</strong>
+            </div>
+          </div>
+
+          <div class="section-block">
+            <h3>Per-Layer Membrane &amp; Sparsity</h3>
+            <div id="layer-bars" class="layer-bars">
+              <p class="tiny muted">No active forward pass yet.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dark Translucent HUD NSPanel: Small-Size LIF & Sampling Controls -->
+        <div class="inspector-pane hud-controls-pane hidden" id="pane-params" data-testid="params-drawer">
+          <div class="field">
+            <label for="param-system">System Prompt</label>
+            <textarea
+              id="param-system"
+              data-testid="system-prompt-input"
+              rows="3"
+              placeholder="You are a concise, helpful assistant running on a 1.58-bit Spiking Neural Network."
+            >You are a concise, helpful assistant running locally on Inferent 1.58-bit SNN.</textarea>
+            <div class="preset-row">
+              <button class="chip" data-preset="You are a concise, helpful assistant running locally on Inferent 1.58-bit SNN." type="button">Default</button>
+              <button class="chip" data-preset="You are an expert Rust and systems programming assistant. Be terse and precise." type="button">Coder</button>
+              <button class="chip" data-preset="Explain concepts step by step in clear plain language." type="button">Tutor</button>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="param-temp">Temperature</label>
+              <div class="stepper-wrap">
+                <input id="param-temp" data-testid="temperature-input" type="number" step="0.05" min="0" max="2" value="0.7" />
+                <div class="ns-stepper" data-stepper-for="param-temp">
+                  <button type="button" data-dir="1" aria-label="Increase Temperature">▲</button>
+                  <button type="button" data-dir="-1" aria-label="Decrease Temperature">▼</button>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="param-top-p">Top-P</label>
+              <div class="stepper-wrap">
+                <input id="param-top-p" type="number" step="0.05" min="0.05" max="1" value="0.9" />
+                <div class="ns-stepper" data-stepper-for="param-top-p">
+                  <button type="button" data-dir="1" aria-label="Increase Top-P">▲</button>
+                  <button type="button" data-dir="-1" aria-label="Decrease Top-P">▼</button>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="param-top-k">Top-K</label>
+              <input id="param-top-k" type="number" step="1" min="0" max="500" value="40" />
+            </div>
+            <div class="field">
+              <label for="param-repeat">Repeat Penalty</label>
+              <input id="param-repeat" type="number" step="0.05" min="1" max="2" value="1.1" />
+            </div>
+            <div class="field">
+              <label for="param-max-tokens">Max Tokens</label>
+              <input id="param-max-tokens" type="number" step="16" min="1" max="2048" value="128" />
+            </div>
+            <div class="field">
+              <label for="param-seed">Seed</label>
+              <input id="param-seed" data-testid="seed-input" type="number" step="1" min="0" value="42" />
+            </div>
+          </div>
+
+          <hr class="divider" />
+          <h3>SNN LIF Neuron Dynamics</h3>
+
+          <div class="field">
+            <label for="param-snn-mode">SNN Execution Mode</label>
+            <select id="param-snn-mode" data-testid="snn-mode-select">
+              <option value="hybrid">Hybrid (Spiking-Gated Continuous)</option>
+              <option value="strict">Strict (Event-Driven Spike-Only)</option>
+            </select>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="param-beta">LIF Decay (beta)</label>
+              <div class="stepper-wrap">
+                <input id="param-beta" type="number" step="0.05" min="0.05" max="1.0" value="0.85" />
+                <div class="ns-stepper" data-stepper-for="param-beta">
+                  <button type="button" data-dir="1" aria-label="Increase LIF Decay">▲</button>
+                  <button type="button" data-dir="-1" aria-label="Decrease LIF Decay">▼</button>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="param-vth">Threshold (V_th)</label>
+              <div class="stepper-wrap">
+                <input id="param-vth" type="number" step="0.05" min="0.01" max="5.0" value="0.15" />
+                <div class="ns-stepper" data-stepper-for="param-vth">
+                  <button type="button" data-dir="1" aria-label="Increase LIF Threshold">▲</button>
+                  <button type="button" data-dir="-1" aria-label="Decrease LIF Threshold">▼</button>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="param-boost">Adaptive Boost</label>
+              <input id="param-boost" type="number" step="0.05" min="0.0" max="2.0" value="0.10" />
+            </div>
+            <div class="field">
+              <label for="param-timesteps">Timesteps</label>
+              <div class="stepper-wrap">
+                <input id="param-timesteps" type="number" step="1" min="1" max="8" value="1" />
+                <div class="ns-stepper" data-stepper-for="param-timesteps">
+                  <button type="button" data-dir="1" aria-label="Increase Timesteps">▲</button>
+                  <button type="button" data-dir="-1" aria-label="Decrease Timesteps">▼</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="param-soft-reset" type="checkbox" checked />
+            <span>Soft reset (reset-by-subtraction)</span>
+          </label>
+
+          <button id="btn-reset-snn" class="btn btn-secondary btn-full" type="button">
+            <span class="mi mi-sm mi-restart_alt" aria-hidden="true"></span>
+            <span>Reset SNN Membrane State</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div class="modal-backdrop hidden" id="shortcuts-modal" data-testid="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="shortcuts-title">Keyboard Shortcuts</h2>
+        <button id="btn-close-shortcuts" class="btn btn-icon btn-ghost" type="button" aria-label="Close shortcuts" title="Close shortcuts">
+          <span class="mi mi-close" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <ul class="shortcuts-list">
+          <li><kbd>Enter</kbd><span>Send chat message</span></li>
+          <li><kbd>Shift + Enter</kbd><span>Insert newline in composer</span></li>
+          <li><kbd>Escape</kbd><span>Stop generation, close popover or modal</span></li>
+          <li><kbd>Ctrl / Cmd + K</kbd><span>Focus conversation search</span></li>
+          <li><kbd>Ctrl / Cmd + /</kbd><span>Open keyboard shortcuts</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-root" class="toast-root" role="region" aria-label="Live alerts"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

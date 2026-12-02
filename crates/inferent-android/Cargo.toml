@@ -1,0 +1,18 @@
+[package]
+name = "inferent-android"
+description = "Android / Googlebook OS JNI shared library hosting the in-process Inferent 1.58-bit SNN Studio runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "inferent_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+inferent-snn.workspace = true
+inferent-studio.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,67 @@
+# Isolated, bit-level deterministic Linux production build container
+# for Project Inferent Engine.
+#
+# Verified base image digest (linux/amd64):
+#   rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+#
+# Usage:
+#   # Build and export artifacts into ./artifacts/release/out/
+#   docker build -f docker/Dockerfile.deterministic --target export --output type=local,dest=./artifacts/release .
+#
+#   # Or build an image tag and extract /out via docker create + docker cp:
+#   docker build --no-cache -f docker/Dockerfile.deterministic -t inferent-det:latest .
+
+ARG RUST_IMAGE=rust:1.100.0-bookworm
+
+# ---------------------------------------------------------------------------
+# Stage 1: Hermetic deterministic Rust compilation environment
+# ---------------------------------------------------------------------------
+FROM ${RUST_IMAGE} AS builder
+
+# Deterministic build controls:
+# - Fixed epoch, UTC timezone, and C locale remove timestamp/sort variance.
+# - CARGO_INCREMENTAL=0 disables incremental compilation caches.
+# - --remap-path-prefix canonicalizes workspace, Cargo, and Rustup paths.
+# - -C debuginfo=0 -C strip=debuginfo eliminates non-deterministic debug paths.
+ENV SOURCE_DATE_EPOCH=1700000000 \
+    CARGO_INCREMENTAL=0 \
+    TZ=UTC \
+    LC_ALL=C \
+    LANG=C \
+    CARGO_TERM_COLOR=never \
+    RUSTFLAGS="--remap-path-prefix=/workspace=/inferent --remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/usr/local/rustup=/rustup -C debuginfo=0 -C strip=debuginfo"
+
+WORKDIR /workspace
+
+# Copy workspace manifests, Cargo configuration, and crate sources
+COPY Cargo.toml Cargo.lock ./
+COPY .cargo ./.cargo
+COPY crates ./crates
+
+# Compile full workspace in release mode against the frozen Cargo.lock
+RUN cargo build --release --locked --workspace
+
+# Stage verified production binaries and deterministic SHA-256 manifest in /out
+RUN mkdir -p /out && \
+    cp /workspace/target/release/inferent \
+       /workspace/target/release/libinferent.so \
+       /workspace/target/release/libinferent.a \
+       /out/ && \
+    touch -d "@${SOURCE_DATE_EPOCH}" \
+       /out/inferent \
+       /out/libinferent.so \
+       /out/libinferent.a && \
+    (cd /out && sha256sum inferent libinferent.so libinferent.a > /out/SHA256SUMS) && \
+    touch -d "@${SOURCE_DATE_EPOCH}" /out/SHA256SUMS
+
+# ---------------------------------------------------------------------------
+# Stage 2: Minimal scratch export stage containing only staged artifacts
+# ---------------------------------------------------------------------------
+FROM scratch AS export
+
+COPY --from=builder /out/inferent /out/inferent
+COPY --from=builder /out/libinferent.so /out/libinferent.so
+COPY --from=builder /out/libinferent.a /out/libinferent.a
+COPY --from=builder /out/SHA256SUMS /out/SHA256SUMS
+
+ENTRYPOINT ["/out/inferent"]

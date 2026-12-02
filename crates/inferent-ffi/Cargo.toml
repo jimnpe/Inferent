@@ -1,0 +1,22 @@
+[package]
+name = "inferent-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "High-performance dynamic and static library (cdylib/staticlib) with C ABI for Inferent Engine"
+
+[lib]
+name = "inferent"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+inferent-core.workspace = true
+inferent-memory.workspace = true
+inferent-snn.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Strictly enforce HTTPS for all external network requests (Hugging Face, direct URLs) -->
+    <base-config cleartextTrafficPermitted="false" />
+    <!-- Allow cleartext ONLY for the in-process localhost Rust StudioServer bridge -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

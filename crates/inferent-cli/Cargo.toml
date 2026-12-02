@@ -1,0 +1,27 @@
+[package]
+name = "inferent-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "CLI runner, SNN LLM converter, model manager, benchmark harness, and Chromebook Studio GUI server"
+
+[[bin]]
+name = "inferent"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+inferent-core.workspace = true
+inferent-memory.workspace = true
+inferent-snn.workspace = true
+inferent-llm.workspace = true
+inferent-studio.workspace = true
+inferent-ffi.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

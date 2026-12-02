@@ -1,0 +1,44 @@
+# Cross-compilation configuration for Project Inferent Engine.
+# Aligns with Section 4 of the Inferent Cloud Build Plan + Chromebook (Crostini x86_64 & aarch64) targets.
+#
+# Usage:
+#   ./scripts/cross_build.sh --all
+#   ./scripts/cross_build.sh --chromebook
+#   ./scripts/cross_build.sh --targets "aarch64-unknown-linux-gnu,x86_64-unknown-linux-musl"
+
+[build]
+default-target = "x86_64-unknown-linux-gnu"
+
+[build.env]
+# Propagate deterministic compilation controls into isolated cross containers
+# so outputs remain bit-level reproducible across host environments.
+passthrough = [
+    "SOURCE_DATE_EPOCH",
+    "CARGO_INCREMENTAL",
+    "RUSTFLAGS",
+    "TZ",
+    "LC_ALL",
+]
+
+[target.x86_64-pc-windows-msvc]
+image = "ghcr.io/cross-rs/x86_64-pc-windows-msvc:edge"
+
+[target.x86_64-unknown-linux-gnu]
+image = "ghcr.io/cross-rs/x86_64-unknown-linux-gnu:edge"
+
+[target.x86_64-apple-darwin]
+image = "ghcr.io/cross-rs/x86_64-apple-darwin:edge"
+
+[target.aarch64-apple-darwin]
+image = "ghcr.io/cross-rs/aarch64-apple-darwin:edge"
+
+# Chromebook / ChromeOS Crostini ARM64 (MediaTek, Qualcomm Snapdragon, Apple/ARM Linux)
+[target.aarch64-unknown-linux-gnu]
+image = "ghcr.io/cross-rs/aarch64-unknown-linux-gnu:edge"
+
+# Portable statically linked Linux binaries (zero glibc version dependency across Crostini releases)
+[target.x86_64-unknown-linux-musl]
+image = "ghcr.io/cross-rs/x86_64-unknown-linux-musl:edge"
+
+[target.aarch64-unknown-linux-musl]
+image = "ghcr.io/cross-rs/aarch64-unknown-linux-musl:edge"

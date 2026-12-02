@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Inferent SNN Studio</string>
+    <string name="service_channel_name">Inferent SNN Engine</string>
+    <string name="transfer_channel_name">Model Transfers &amp; Installs</string>
+    <string name="alerts_channel_name">Studio Alerts</string>
+    <string name="service_notification_title">Inferent 1.58-Bit SNN Studio Running</string>
+    <string name="service_notification_text">Local zero-copy spiking LLM runtime active on Googlebook OS</string>
+</resources>

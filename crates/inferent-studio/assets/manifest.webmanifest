@@ -1,0 +1,17 @@
+{
+  "name": "Inferent SNN Studio",
+  "short_name": "Inferent",
+  "description": "Zero-copy, event-driven 1.58-bit Spiking Neural Network LLM Studio for Googlebook OS",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111317",
+  "theme_color": "#111317",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

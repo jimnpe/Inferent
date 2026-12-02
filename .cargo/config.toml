@@ -1,0 +1,11 @@
+# Cargo configuration for deterministic, portable Inferent builds.
+#
+# NOTE: Do NOT set `-C target-cpu=native` here; SIMD kernels (AVX-512, AVX2, NEON)
+# use runtime feature detection (`is_x86_feature_detected!`) with `#[target_feature]`
+# so release artifacts remain bit-level deterministic and portable across CPUs.
+
+[build]
+incremental = false
+
+[net]
+retry = 3

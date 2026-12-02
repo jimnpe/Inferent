@@ -1,0 +1,14 @@
+[package]
+name = "inferent-snn"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Event-driven Spiking Neural Network LIF execution loops and SIMD-accelerated 1.58-bit ternary kernels"
+
+[dependencies]
+inferent-core.workspace = true
+inferent-memory.workspace = true
+
+[lints]
+workspace = true

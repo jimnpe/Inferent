@@ -1,0 +1,57 @@
+# Containerized `cross` orchestration environment for Project Inferent Engine.
+# Provisions pinned Rust toolchain, `cross`, and the Docker CLI client so the
+# 4-target Build Plan cross-compilation matrix can run reproducibly against a
+# mounted Docker socket (/var/run/docker.sock).
+#
+# Usage:
+#   docker build -f docker/Dockerfile.cross-env -t inferent-cross-env:latest .
+#   docker run --rm \
+#     -v /var/run/docker.sock:/var/run/docker.sock \
+#     -v "$(pwd):/workspace" \
+#     -w /workspace \
+#     inferent-cross-env:latest --targets "x86_64-unknown-linux-gnu"
+
+ARG RUST_IMAGE=rust:1.100.0-bookworm
+
+FROM ${RUST_IMAGE}
+
+ARG CROSS_GIT_URL=https://github.com/cross-rs/cross
+ARG CROSS_GIT_REV=""
+ARG DOCKER_CLI_VERSION=29.10.0
+
+# Deterministic build controls propagated into `cross` containers via Cross.toml
+ENV SOURCE_DATE_EPOCH=1700000000 \
+    CARGO_INCREMENTAL=0 \
+    TZ=UTC \
+    LC_ALL=C \
+    LANG=C \
+    CARGO_TERM_COLOR=never \
+    CROSS_CONTAINER_ENGINE=docker \
+    CROSS_CONTAINER_IN_CONTAINER=true \
+    RUSTFLAGS="--remap-path-prefix=/project=/inferent --remap-path-prefix=/workspace=/inferent --remap-path-prefix=/usr/local/cargo=/cargo --remap-path-prefix=/usr/local/rustup=/rustup -C debuginfo=0 -C strip=debuginfo"
+
+# Install pinned Docker static CLI client (no daemon bloat) for sibling containers
+RUN set -eu; \
+    arch="$(uname -m)"; \
+    case "${arch}" in \
+        x86_64|aarch64) ;; \
+        *) echo "Unsupported host architecture: ${arch}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://download.docker.com/linux/static/stable/${arch}/docker-${DOCKER_CLI_VERSION}.tgz" \
+        | tar -xz --strip-components=1 -C /usr/local/bin docker/docker; \
+    chmod +x /usr/local/bin/docker; \
+    docker --version
+
+# Install `cross` per Inferent Cloud Build Plan Section 4
+RUN set -eu; \
+    if [ -n "${CROSS_GIT_REV}" ]; then \
+        cargo install cross --git "${CROSS_GIT_URL}" --rev "${CROSS_GIT_REV}" --locked; \
+    else \
+        cargo install cross --git "${CROSS_GIT_URL}" --locked; \
+    fi; \
+    cross --version
+
+WORKDIR /workspace
+
+ENTRYPOINT ["/workspace/scripts/cross_build.sh"]
+CMD ["--all"]

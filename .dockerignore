@@ -1,0 +1,20 @@
+# Exclude build artifacts, VCS metadata, model weights, and temporary files
+# from Docker build contexts to keep deterministic container builds fast and hermetic.
+
+target/
+**/target/
+.git/
+.gitignore
+artifacts/
+*.infb
+*.gguf
+*.bin
+**/*.rs.bk
+*.log
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
+.idea/
+.vscode/
